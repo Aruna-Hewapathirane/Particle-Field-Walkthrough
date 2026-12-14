@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>aruna@linux:~$ ./kernel_core</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#03060c;--fg:#bfeee6;--dim:#5b7f7a;--acc:#5ef2d6;--vio:#9a7cff;--hot:#ff5c8a;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0;background:var(--bg);overflow:hidden;color:var(--fg);font:13px/1.6 "JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair}
+.hud{position:fixed;left:18px;right:18px;pointer-events:none;text-shadow:0 0 12px color-mix(in srgb,var(--acc) 35%,transparent)}
+.top{top:calc(env(safe-area-inset-top,0px) + 14px)}
+.bot{bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;flex-wrap:wrap;gap:6px 22px;justify-content:space-between;align-items:flex-end}
+.p{color:var(--acc)}.ok{color:var(--dim)}.ok b{color:var(--acc);font-weight:400}
+.cmds{display:flex;flex-wrap:wrap;gap:4px 16px;pointer-events:auto}
+button{font:inherit;color:var(--dim);background:none;border:0;padding:6px 0;cursor:pointer;border-bottom:1px solid transparent}
+button:hover,button[aria-pressed=true]{color:var(--acc);border-bottom-color:var(--acc)}
+button:focus-visible{outline:2px solid var(--vio);outline-offset:3px}
+input{font:inherit;color:var(--acc);background:none;border:0;border-bottom:1px solid var(--dim);border-radius:0;padding:6px 0;width:11em;outline:0;caret-color:var(--acc)}
+input:focus{border-bottom-color:var(--acc)}
+@media(pointer:coarse){input{font-size:16px}}
+.stat{text-align:right;color:var(--dim)}.stat b{color:var(--fg);font-weight:400}
+.cur{display:inline-block;width:.6em;height:1.1em;background:var(--acc);vertical-align:-.2em;animation:bl 1s steps(1) infinite}
+@keyframes bl{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.cur{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Interactive particle field. Move the pointer to repel particles, click for a shockwave."></canvas>
+<div class="hud top">
+  <div><span class="p">aruna@linux:~$</span> ./boot_identity --render=particles --target="aruna hewapathirane"</div>
+  <div class="ok">[ <b>OK</b> ] loaded kernel module neural_mesh.ko, force-field active</div>
+  <div class="ok" id="mode">SYS.CORE // MODE: QUANTUM VORTEX</div>
+</div>
+<div class="hud bot">
+  <div>
+    <div class="cmds">
+      <button data-m="0">--assemble</button>
+      <button data-m="1" aria-pressed="true">--quantum-vortex</button>
+      <button data-m="2">--cyber-decrypt</button>
+      <button data-m="3">--torus-knot</button>
+      <button id="pal">--palette=teal</button>
+    </div>
+    <div class="cmds"><span class="ok">--render=</span><input id="txt" value="ARUNA" maxlength="14" spellcheck="false" autocomplete="off" aria-label="Text to assemble" placeholder="type something"></div>
+    <div class="ok">move to repel, click for shockwave, keys 1-4, P for palette</div>
+  </div>
+  <div class="stat">
+    <div>NODES <b id="n">0</b> / ACTIVE <b id="a">0</b></div>
+    <div>UPTIME <b id="u">00:00:00</b> KERNEL 6.12.0-arch1-1</div>
+    <div><span class="p">aruna@linux:~$</span> <span class="cur"></span></div>
+  </div>
+</div>
+<script>
+(()=>{
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const mobile=matchMedia('(max-width:700px)').matches,rm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const N=mobile?1500:2800,F=800,TAU=Math.PI*2,HEX='0123456789ABCDEF';
+let W,H,D,cx,cy,R,mode=1,modeT=0,auto=true,T=[];
+let px=-9999,py=-9999,mx=0,my=0,waves=[];
+// Palettes: a/b = start/end hue of the 30-shade gradient, hot = flash colour for fast particles,
+// mesh/wave = RGB for the cursor lines and shockwave ring, the rest feed the CSS variables
+const PALS=[
+ {n:'teal',a:165,b:262,acc:'#5ef2d6',vio:'#9a7cff',dim:'#5b7f7a',fg:'#bfeee6',hot:'#ff5c8a',mesh:'94,242,214',wave:'154,124,255'},
+ {n:'amber',a:14,b:54,acc:'#ffb347',vio:'#ff7a45',dim:'#8a6f4f',fg:'#ffe9c9',hot:'#fff1c2',mesh:'255,179,71',wave:'255,122,69'},
+	 {n:'neon',a:268,b:338,acc:'#ff6ad5',vio:'#9a7cff',dim:'#7d6a99',fg:'#f1dcff',hot:'#7df9ff',mesh:'255,106,213',wave:'154,124,255'},
+ {n:'fuchsia',a:305,b:348,acc:'#ff3ea5',vio:'#b84dff',dim:'#8a5875',fg:'#ffd9ed',hot:'#5ef2d6',mesh:'255,62,165',wave:'184,77,255'},
+ {n:'orange',a:12,b:38,acc:'#ff7b29',vio:'#ff4545',dim:'#8f654d',fg:'#ffe2cf',hot:'#ffe66d',mesh:'255,123,41',wave:'255,69,69'},
+ {n:'red',a:345,b:15,acc:'#ff3b5c',vio:'#ff6b4a',dim:'#8c525c',fg:'#ffd6de',hot:'#ffd166',mesh:'255,59,92',wave:'255,107,74'},
+ {n:'gold',a:38,b:58,acc:'#ffd13b',vio:'#ff9e2c',dim:'#8a7a4d',fg:'#fff3c9',hot:'#ffffff',mesh:'255,209,59',wave:'255,158,44'}
+];
+const pal=[];let PL=PALS[0],pi=0,word='ARUNA';
+function setPal(k){
+  pi=k%PALS.length;PL=PALS[pi];pal.length=0;
+  for(let i=0;i<30;i++)pal.push('hsl('+(PL.a+(PL.b-PL.a)*i/29)+',90%,62%)');
+  pal.push(PL.hot,'#ffffff');
+  const s=document.documentElement.style;
+  s.setProperty('--acc',PL.acc);s.setProperty('--vio',PL.vio);s.setProperty('--dim',PL.dim);s.setProperty('--fg',PL.fg);
+  const b=document.getElementById('pal');if(b)b.textContent='--palette='+PL.n;
+}
+setPal(0);
+const P=[];
+for(let i=0;i<N;i++)P.push({x:(Math.random()-.5)*60,y:(Math.random()-.5)*60,z:(Math.random()-.5)*60,vx:0,vy:0,vz:0,k:.006+Math.random()*.016,h:Math.random(),s:Math.random(),d:Math.random()});
+
+function build(){
+  const v=new Float32Array(N*3),h=new Float32Array(N*3),t=new Float32Array(N*3),k=new Float32Array(N*3);
+  for(let i=0;i<N;i++){
+    // quantum vortex: three spiral arms around a bright core
+    const arm=i%3,r=Math.pow(Math.random(),.65)*R*1.4,a=r/R*4.6+arm*TAU/3+(Math.random()-.5)*.35;
+    v[i*3]=Math.cos(a)*r;v[i*3+2]=Math.sin(a)*r;v[i*3+1]=(Math.random()-.5)*R*.18*(1.2-r/(R*1.4));
+    // double helix with rungs
+    const y=(i/N-.5)*R*2.7,b=y/R*4+(i%2)*Math.PI,rr=R*.42;
+    if(i%6===0){const f=Math.random();h[i*3]=Math.cos(b)*rr*(1-2*f);h[i*3+2]=Math.sin(b)*rr*(1-2*f)}
+    else{h[i*3]=Math.cos(b)*rr;h[i*3+2]=Math.sin(b)*rr}
+    h[i*3+1]=y;
+    // TORUS KNOT (trefoil): walk once around the curve, then fuzz each point a little to give the tube thickness
+    const u=i/N*TAU,ks=R*.34,tr=R*.085;
+    k[i*3]=(Math.sin(u)+2*Math.sin(2*u))*ks+(Math.random()-.5)*tr*2;
+    k[i*3+1]=(Math.cos(u)-2*Math.cos(2*u))*ks+(Math.random()-.5)*tr*2;
+    k[i*3+2]=-Math.sin(3*u)*ks+(Math.random()-.5)*tr*2;
+  }
+  // text
+  const c=document.createElement('canvas'),w=640,hh=200;c.width=w;c.height=hh;const x=c.getContext('2d');
+  x.fillStyle='#fff';x.textAlign='center';x.textBaseline='middle';
+  // shrink the font when the word is too wide for the hidden canvas
+  let fs=190;const ff=s=>'700 '+s+'px "JetBrains Mono",ui-monospace,monospace';
+  x.font=ff(fs);const mw=x.measureText(word).width;
+  if(mw>w*.95){fs=fs*w*.95/mw;x.font=ff(fs)}
+  const tw=Math.min(mw,w*.95),th=fs*.8;   // drawn width and approximate letter height
+  x.fillText(word,w/2,hh/2+fs*.04);
+  const d=x.getImageData(0,0,w,hh).data,pts=[];
+  for(let y=0;y<hh;y+=2)for(let xx=0;xx<w;xx+=2)if(d[(y*w+xx)*4+3]>128)pts.push([xx-w/2,y-hh/2]);
+  for(let i=pts.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[pts[i],pts[j]]=[pts[j],pts[i]]}
+  const sc=Math.min(Math.min(W*.82,1000)/tw,H*.4/th);   // fit the screen width and cap the height so short words are not gigantic
+  for(let i=0;i<N;i++){const p=pts.length?pts[i%pts.length]:[0,0];
+    t[i*3]=p[0]*sc+(Math.random()-.5)*2;t[i*3+1]=p[1]*sc+(Math.random()-.5)*2;t[i*3+2]=(Math.random()-.5)*26}
+  T=[t,v,h,k];
+}
+function size(){
+  D=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*D;cv.height=H*D;
+  g.setTransform(D,0,0,D,0,0);cx=W/2;cy=H/2;R=Math.min(W,H)*.3;build();
+}
+addEventListener('resize',size);size();
+if(document.fonts)document.fonts.ready.then(build);
+
+function setMode(m,manual){
+  mode=m;modeT=performance.now();if(manual)auto=false;
+  document.querySelectorAll('button[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==m));
+  document.getElementById('mode').textContent='SYS.CORE // MODE: '+['ASSEMBLE IDENTITY','QUANTUM VORTEX','CYBER DECRYPT','TORUS KNOT'][m];
+}
+document.querySelectorAll('button[data-m]').forEach(b=>b.onclick=()=>setMode(+b.dataset.m,true));
+addEventListener('keydown',e=>{if(e.target.id==='txt')return;if('1234'.includes(e.key)&&e.key)setMode(+e.key-1,true);if(e.key==='p'||e.key==='P')setPal(pi+1)});
+document.getElementById('pal').onclick=()=>setPal(pi+1);
+// Text box: on every keystroke rebuild the word shape and jump to assemble mode
+const txtEl=document.getElementById('txt');
+txtEl.addEventListener('input',()=>{word=txtEl.value.trim()||'ARUNA';build();setMode(0,true)});
+txtEl.addEventListener('keydown',e=>{if(e.key==='Enter')txtEl.blur()});
+setInterval(()=>{if(auto)setMode((mode+1)%4)},9000);
+cv.addEventListener('pointermove',e=>{px=e.clientX;py=e.clientY});
+cv.addEventListener('pointerleave',()=>{px=py=-9999});
+cv.addEventListener('pointerdown',e=>{px=e.clientX;py=e.clientY;waves.push({x:px,y:py,t:performance.now()})});
+
+const nEl=document.getElementById('n'),aEl=document.getElementById('a'),uEl=document.getElementById('u');
+const t0=performance.now();let act=0,hud=0,yaw=0,pitch=.9;
+function frame(now){
+  g.globalCompositeOperation='source-over';g.fillStyle='rgba(3,6,12,.2)';g.fillRect(0,0,W,H);
+  g.globalCompositeOperation='lighter';
+  const on=px>-999;
+  mx+=((on?px/W-.5:0)-mx)*.05;my+=((on?py/H-.5:0)-my)*.05;
+  const tY=mode===0?Math.sin(now*.0005)*.28+mx*.3:(rm?0:now*.00016)+mx*.7;
+  const tX=mode===1?1.0+my*.4:(mode===0?my*.25:.15+my*.4);
+  yaw+=(tY-yaw)*(mode===0?.08:1);pitch+=(tX-pitch)*.04;
+  const cY=Math.cos(yaw),sY=Math.sin(yaw),cX=Math.cos(pitch),sX=Math.sin(pitch),A=T[mode];
+  waves=waves.filter(w=>now-w.t<1500);
+  const near=[],decr=now-modeT;let a=0;
+  g.font='10px "JetBrains Mono",monospace';g.textAlign='center';
+  for(let i=0;i<N;i++){
+    const p=P[i],tx=A[i*3],ty=A[i*3+1],tz=A[i*3+2];
+    const x1=tx*cY+tz*sY,z1=-tx*sY+tz*cY,y1=ty*cX-z1*sX,z2=ty*sX+z1*cX;
+    p.vx+=(x1-p.x)*p.k;p.vy+=(y1-p.y)*p.k;p.vz+=(z2-p.z)*p.k;
+    let sc=F/(F+p.z),sx=cx+p.x*sc,sy=cy+p.y*sc;
+    if(on){const dx=sx-px,dy=sy-py,d2=dx*dx+dy*dy;
+      if(d2<19600){const d=Math.sqrt(d2)+.01,f=(1-d/140);p.vx+=dx/d*f*f*3;p.vy+=dy/d*f*f*3;
+        if(d<110&&near.length<64)near.push(sx,sy)}}
+    for(const w of waves){const age=Math.max(0,now-w.t),dx=sx-w.x,dy=sy-w.y,d=Math.sqrt(dx*dx+dy*dy)+.01,gap=Math.abs(d-age*.6);
+      if(gap<50){const f=(1-age/1500)*(1-gap/50)*16;p.vx+=dx/d*f;p.vy+=dy/d*f;p.vz+=(p.d-.5)*f}}
+    p.vx*=.9;p.vy*=.9;p.vz*=.9;p.x+=p.vx;p.y+=p.vy;p.z+=p.vz;
+    sc=F/(F+p.z);sx=cx+p.x*sc;sy=cy+p.y*sc;
+    const sp=Math.abs(p.vx)+Math.abs(p.vy);if(sp>1.2)a++;
+    let ci=Math.min(29,Math.max(0,((p.h*.55+(p.z/R*.5+.5)*.45)*29)|0));
+    if(sp>5)ci=31;else if(sp>2.2)ci=30;
+    g.globalAlpha=Math.min(1,Math.max(.18,(sc-.5)*1.15));
+    g.fillStyle=pal[ci];
+    if(mode===2&&decr<3200&&decr<p.d*2400+300&&i%2===0){g.fillText(HEX[((now/70+i)|0)&15],sx,sy)}
+    else{const s=(.8+p.s*1.5)*sc;g.fillRect(sx-s/2,sy-s/2,s,s)}
+  }
+  g.globalAlpha=1;
+  if(near.length){g.lineWidth=.6;
+    for(let i=0;i<near.length;i+=2)for(let j=i+2;j<near.length;j+=2){
+      const dx=near[i]-near[j],dy=near[i+1]-near[j+1],d=dx*dx+dy*dy;
+      if(d<3600){g.strokeStyle='rgba('+PL.mesh+','+(.35*(1-d/3600))+')';g.beginPath();g.moveTo(near[i],near[i+1]);g.lineTo(near[j],near[j+1]);g.stroke()}}}
+  for(const w of waves){const age=Math.max(0,now-w.t);g.strokeStyle='rgba('+PL.wave+','+(.5*(1-age/1500))+')';g.lineWidth=1.5;g.beginPath();g.arc(w.x,w.y,age*.6,0,TAU);g.stroke()}
+  act=a;
+  if(now-hud>250){hud=now;nEl.textContent=N;aEl.textContent=act;
+    const s=((now-t0)/1000)|0,z=n=>String(n).padStart(2,'0');uEl.textContent=z(s/3600|0)+':'+z(s/60%60|0)+':'+z(s%60)}
+  requestAnimationFrame(frame);
+}
+g.fillStyle='#03060c';g.fillRect(0,0,W,H);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
